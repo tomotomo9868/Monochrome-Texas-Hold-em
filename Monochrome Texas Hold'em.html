@@ -1,0 +1,1174 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>モノクローム・ポーカー | 4人対戦テキサスホールデム</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js (効果音用シンセサイザー) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: Inter & Playfair Display & Cinzel & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@300;400;500;600;700&family=Noto+Sans+JP:wght@300;400;500;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+    
+    <style>
+        /* カスタムフォントと基本設定 */
+        body {
+            font-family: 'Noto Sans JP', 'Inter', sans-serif;
+            background-color: #0a0a0a;
+            color: #fafafa;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .font-serif-editorial {
+            font-family: 'Playfair Display', serif;
+        }
+
+        .font-royal {
+            font-family: 'Cinzel', 'Playfair Display', serif;
+        }
+
+        /* トランプカードの3D・王室風デザイン */
+        .playing-card {
+            width: 48px;
+            height: 70px;
+            border-radius: 6px;
+            position: relative;
+            transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.3s ease;
+            transform-style: preserve-3d;
+            box-shadow: 0 5px 14px rgba(0, 0, 0, 0.65);
+        }
+
+        @media (min-width: 640px) {
+            .playing-card {
+                width: 64px;
+                height: 92px;
+                border-radius: 8px;
+            }
+        }
+
+        .playing-card.community-card {
+            width: 52px;
+            height: 74px;
+        }
+
+        @media (min-width: 640px) {
+            .playing-card.community-card {
+                width: 70px;
+                height: 100px;
+            }
+        }
+
+        /* 王室風カード表面（アイボリー＋ゴールド装飾枠） */
+        .playing-card.face-up {
+            background: linear-gradient(145deg, #fffdf7 0%, #f5efe0 100%);
+            border: 1.5px solid #c5a059;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6), inset 0 0 0 2px #fffdf7, inset 0 0 0 3px rgba(197, 160, 89, 0.45);
+        }
+
+        /* 王室風カード内側の繊細なコーナー装飾 */
+        .royal-inner-frame {
+            position: absolute;
+            inset: 3px;
+            border: 0.5px solid rgba(197, 160, 89, 0.35);
+            border-radius: 3px;
+            pointer-events: none;
+        }
+
+        /* カラー化：ハート・ダイヤは深みのあるロイヤルクリムゾン、スペード・クラブは漆黒 */
+        .playing-card.suit-red {
+            color: #b91c1c;
+        }
+
+        .playing-card.suit-black {
+            color: #18181b;
+        }
+
+        /* カードの裏面（ロイヤルブラック＆ゴールドの紋章パターン） */
+        .playing-card.face-down {
+            background-color: #121215;
+            border: 1.5px solid #c5a059;
+            background-image:
+                radial-gradient(circle at center, rgba(197, 160, 89, 0.25) 0%, transparent 65%),
+                repeating-linear-gradient(45deg, rgba(197, 160, 89, 0.14) 0, rgba(197, 160, 89, 0.14) 1px, transparent 0, transparent 7px),
+                repeating-linear-gradient(-45deg, rgba(197, 160, 89, 0.14) 0, rgba(197, 160, 89, 0.14) 1px, transparent 0, transparent 7px);
+            box-shadow: 0 5px 14px rgba(0, 0, 0, 0.7), inset 0 0 0 2px #121215, inset 0 0 0 3px rgba(197, 160, 89, 0.5);
+        }
+
+        .playing-card.face-down::after {
+            content: '♛';
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            color: rgba(212, 175, 55, 0.85);
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+        }
+
+        /* カード配布アニメーション */
+        @keyframes dealIn {
+            0% {
+                opacity: 0;
+                transform: translateY(-20px) scale(0.85);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        .animate-deal {
+            animation: dealIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* 勝利カードのハイライト（ロイヤルゴールドの輝き） */
+        .card-highlight {
+            box-shadow: 0 0 0 2px #facc15, 0 0 22px rgba(250, 204, 21, 0.55), 0 10px 24px rgba(0, 0, 0, 0.7) !important;
+            transform: translateY(-6px);
+            z-index: 20;
+        }
+
+        /* ポット増加時のポップ演出 */
+        @keyframes potPop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.12); color: #fde68a; }
+            100% { transform: scale(1); }
+        }
+        .animate-pot-pop {
+            animation: potPop 0.3s ease-out;
+        }
+
+        /* 紙吹雪演出 */
+        .confetti-piece {
+            position: fixed;
+            top: -12px;
+            width: 8px;
+            height: 12px;
+            z-index: 60;
+            pointer-events: none;
+            animation: confettiFall linear forwards;
+        }
+        @keyframes confettiFall {
+            0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(105vh) rotate(720deg); opacity: 0; }
+        }
+
+        /* ターン中のプレイヤーハイライト */
+        .active-turn-ring {
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.8), 0 0 20px rgba(255, 255, 255, 0.15);
+            background-color: rgba(255, 255, 255, 0.05);
+        }
+
+        /* フォールド時の半透明化 */
+        .folded-seat {
+            opacity: 0.38;
+            filter: grayscale(80%);
+        }
+
+        /* テーブルの繊細なヘアライン */
+        .poker-table-ring {
+            background: radial-gradient(circle at center, #1c1c1e 0%, #0f0f10 70%, #0a0a0a 100%);
+            box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.1);
+        }
+
+        /* スライダーのモダンカスタマイズ */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            height: 2px;
+            background: #3f3f46;
+            border-radius: 2px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #ffffff;
+            margin-top: -7px;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+        }
+        input[type=range]::-moz-range-track {
+            height: 2px;
+            background: #3f3f46;
+            border-radius: 2px;
+        }
+        input[type=range]::-moz-range-thumb {
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: none;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between bg-[#0a0a0a] text-neutral-100">
+
+    <!-- ヘッダー -->
+    <header class="w-full px-4 sm:px-8 py-3.5 flex items-center justify-between border-b border-neutral-900">
+        <div class="flex items-center gap-3">
+            <div class="w-7 h-7 bg-white text-black flex items-center justify-center font-serif-editorial font-bold text-sm rounded-sm">
+                ♠
+            </div>
+            <div>
+                <h1 class="text-sm sm:text-base font-semibold tracking-[0.15em]">モノクローム・ポーカー</h1>
+                <p class="text-[10px] text-neutral-500 tracking-[0.1em]">4人対戦 テキサスホールデム</p>
+        <div class="flex items-center gap-2 sm:gap-3 text-xs">
+            <div class="hidden sm:flex items-center gap-2 text-neutral-400 border border-neutral-800 px-3 py-1.5 rounded-full">
+                <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+                <span>ブラインド: 10 / 20</span>
+            </div>
+            <button id="btn-sound" class="text-neutral-300 hover:text-white transition px-3 py-1.5 border border-neutral-800 hover:border-neutral-600 rounded-lg" title="効果音 ON/OFF">
+                🔊 音: ON
+            </button>
+            <button id="btn-rules" class="text-neutral-300 hover:text-white transition px-3 py-1.5 border border-neutral-800 hover:border-neutral-600 rounded-lg">
+                ルール・役一覧
+            </button>
+        </div>
+    </header>
+
+    <!-- メインゲームエリア -->
+    <main class="flex-1 w-full max-w-6xl mx-auto px-2 sm:px-6 py-3 flex flex-col justify-between relative">
+        
+        <!-- テーブルコンテナ -->
+        <div class="relative w-full flex-1 min-h-[480px] sm:min-h-[540px] rounded-[2rem] sm:rounded-[4rem] poker-table-ring border border-neutral-800/80 p-3 sm:p-6 flex flex-col justify-between items-center my-1">
+            
+            <!-- 1. 上席：CPU 2 -->
+            <div id="seat-2" class="flex flex-col items-center p-2 rounded-xl transition-all duration-300 z-10">
+                <div class="flex items-center gap-2 mb-1.5">
+                    <span class="text-xs text-neutral-300 font-medium">CPU 2</span>
+                    <span id="badge-2" class="hidden text-[9px] bg-white text-black px-1.5 py-0.5 rounded-sm font-bold">親</span>
+                    <span id="action-2" class="hidden text-[10px] font-medium text-white bg-neutral-800 px-2 py-0.5 rounded-full border border-neutral-700"></span>
+                </div>
+                <div id="cards-2" class="flex items-center justify-center gap-1.5 h-[70px] sm:h-[92px]"></div>
+                <div class="mt-1.5 flex items-center gap-3 text-[11px] font-mono">
+                    <span class="text-neutral-300">持点 <strong id="chips-2" class="text-white">1,000</strong></span>
+                    <span id="bet-box-2" class="hidden text-neutral-400 border-l border-neutral-700 pl-2">賭け <strong id="bet-2" class="text-white">0</strong></span>
+                </div>
+            </div>
+
+            <!-- 2. 中段：左席(CPU 1) ・ 中央(ポット&場札) ・ 右席(CPU 3) -->
+            <div class="w-full flex items-center justify-between gap-2 my-2 z-10">
+                
+                <!-- 左席：CPU 1 -->
+                <div id="seat-1" class="flex flex-col items-center p-2 rounded-xl transition-all duration-300 min-w-[96px] sm:min-w-[140px]">
+                    <div class="flex flex-col sm:flex-row items-center gap-1 mb-1.5">
+                        <span class="text-xs text-neutral-300 font-medium">CPU 1</span>
+                        <div class="flex items-center gap-1">
+                            <span id="badge-1" class="hidden text-[9px] bg-white text-black px-1.5 py-0.5 rounded-sm font-bold">親</span>
+                            <span id="action-1" class="hidden text-[10px] font-medium text-white bg-neutral-800 px-2 py-0.5 rounded-full border border-neutral-700"></span>
+                        </div>
+                    </div>
+                    <div id="cards-1" class="flex items-center justify-center gap-1 h-[70px] sm:h-[92px]"></div>
+                    <div class="mt-1.5 flex flex-col sm:flex-row items-center gap-0.5 sm:gap-2 text-[11px] font-mono">
+                        <span class="text-neutral-300"><strong id="chips-1" class="text-white">1,000</strong></span>
+                        <span id="bet-box-1" class="hidden text-neutral-400 text-[10px]">賭け <strong id="bet-1" class="text-white">0</strong></span>
+                    </div>
+                </div>
+
+                <!-- 中央：ポット & コミュニティカード -->
+                <div class="flex-1 flex flex-col items-center justify-center px-1">
+                    <!-- ポット表示 -->
+                    <div class="mb-3 flex flex-col items-center">
+                        <span class="text-[10px] tracking-[0.15em] text-neutral-500 mb-1">合計ポット</span>
+                        <div class="px-4 sm:px-6 py-1 rounded-full bg-black/75 border border-neutral-700 flex items-center gap-2 shadow-lg">
+                            <div class="w-2.5 h-2.5 rounded-full border-2 border-white"></div>
+                            <span id="pot-amount" class="font-mono text-base sm:text-xl font-bold text-white">0</span>
+                        </div>
+                    </div>
+
+                    <!-- コミュニティカード（5枚） -->
+                    <div id="community-cards" class="flex flex-nowrap items-center justify-center gap-1 sm:gap-2.5 min-h-[74px] sm:min-h-[100px]">
+                        <!-- カード描画 -->
+                    </div>
+
+                    <!-- ステータス / 勝敗メッセージバー -->
+                    <div id="status-banner" class="mt-3 min-h-[28px] flex items-center justify-center">
+                        <p id="status-text" class="text-xs sm:text-sm tracking-wider text-neutral-300 font-medium text-center"></p>
+                    </div>
+                </div>
+
+                <!-- 右席：CPU 3 -->
+                <div id="seat-3" class="flex flex-col items-center p-2 rounded-xl transition-all duration-300 min-w-[96px] sm:min-w-[140px]">
+                    <div class="flex flex-col sm:flex-row items-center gap-1 mb-1.5">
+                        <span class="text-xs text-neutral-300 font-medium">CPU 3</span>
+                        <div class="flex items-center gap-1">
+                            <span id="badge-3" class="hidden text-[9px] bg-white text-black px-1.5 py-0.5 rounded-sm font-bold">親</span>
+                            <span id="action-3" class="hidden text-[10px] font-medium text-white bg-neutral-800 px-2 py-0.5 rounded-full border border-neutral-700"></span>
+                        </div>
+                    </div>
+                    <div id="cards-3" class="flex items-center justify-center gap-1 h-[70px] sm:h-[92px]"></div>
+                    <div class="mt-1.5 flex flex-col sm:flex-row items-center gap-0.5 sm:gap-2 text-[11px] font-mono">
+                        <span class="text-neutral-300"><strong id="chips-3" class="text-white">1,000</strong></span>
+                        <span id="bet-box-3" class="hidden text-neutral-400 text-[10px]">賭け <strong id="bet-3" class="text-white">0</strong></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. 下席：あなた（プレイヤー） -->
+            <div id="seat-0" class="flex flex-col items-center p-2.5 rounded-2xl transition-all duration-300 z-10">
+                <div class="mb-1.5 flex items-center gap-3 text-xs font-mono">
+                    <span class="text-neutral-300">持点 <strong id="chips-0" class="text-white text-sm">1,000</strong></span>
+                    <span id="bet-box-0" class="hidden text-neutral-400 border-l border-neutral-700 pl-3">賭け <strong id="bet-0" class="text-white">0</strong></span>
+                </div>
+
+                <!-- プレイヤー手札 -->
+                <div id="cards-0" class="flex items-center justify-center gap-2 sm:gap-3 h-[74px] sm:h-[96px]"></div>
+
+                <div class="flex items-center gap-2 mt-2">
+                    <span class="text-xs tracking-wider text-white font-semibold">あなた</span>
+                    <span id="badge-0" class="hidden text-[9px] bg-white text-black px-1.5 py-0.5 rounded-sm font-bold">親</span>
+                    <span id="player-hand-name" class="hidden text-[11px] text-white font-medium border border-neutral-700 bg-neutral-900 px-2.5 py-0.5 rounded-full"></span>
+                    <span id="action-0" class="hidden text-[10px] font-medium text-white bg-neutral-800 px-2 py-0.5 rounded-full border border-neutral-700"></span>
+                </div>
+            </div>
+
+            <!-- 装飾用：テーブル中央のうっすらした枠線 -->
+            <div class="pointer-events-none absolute inset-3 sm:inset-5 rounded-[1.5rem] sm:rounded-[3.5rem] border border-white/[0.03]"></div>
+        </div>
+
+        <!-- アクションコントロールパネル -->
+        <div class="w-full mt-2 bg-neutral-950/95 border border-neutral-800 rounded-2xl p-3 sm:p-4 flex flex-col gap-3">
+            
+            <!-- 次のゲーム ボタン (終了時のみ表示) -->
+            <div id="next-hand-panel" class="w-full flex justify-center hidden">
+                <button id="btn-next-hand" class="w-full sm:w-auto px-12 py-3 bg-white text-black font-semibold text-xs sm:text-sm tracking-[0.15em] rounded-xl hover:bg-neutral-200 transition active:scale-[0.98] shadow-lg">
+                    次のゲームへ
+                </button>
+            </div>
+
+            <!-- ベット用スライダー＆アクションボタン -->
+            <div id="action-panel" class="w-full flex flex-col gap-3">
+                <div id="raise-slider-container" class="flex items-center gap-3 px-1">
+                    <span class="text-[11px] text-neutral-400 whitespace-nowrap">レイズ額</span>
+                    <input id="raise-slider" type="range" min="40" max="1000" step="10" value="40" class="flex-1">
+                    <span id="raise-amount-display" class="font-mono text-sm font-semibold text-white w-14 text-right">40</span>
+                </div>
+
+                <!-- アクションボタン群 -->
+                <div class="grid grid-cols-3 gap-2 sm:gap-3">
+                    <button id="btn-fold" class="py-3 sm:py-3.5 rounded-xl border border-neutral-700 text-neutral-300 hover:text-white hover:border-neutral-500 hover:bg-neutral-900 font-medium text-xs sm:text-sm transition active:scale-[0.98] disabled:opacity-30 disabled:cursor-not-allowed">
+                        フォールド（降りる）
+                    </button>
+                    <button id="btn-call" class="py-3 sm:py-3.5 rounded-xl border border-white/40 bg-neutral-900 text-white hover:bg-neutral-800 font-semibold text-xs sm:text-sm transition active:scale-[0.98] disabled:opacity-30 disabled:cursor-not-allowed">
+                        チェック
+                    </button>
+                    <button id="btn-raise" class="py-3 sm:py-3.5 rounded-xl bg-white text-black hover:bg-neutral-200 font-semibold text-xs sm:text-sm transition active:scale-[0.98] disabled:opacity-30 disabled:cursor-not-allowed">
+                        レイズ
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ルール確認モーダル -->
+    <div id="rules-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-neutral-950 border border-neutral-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-neutral-800 pb-3 mb-4">
+                <h2 class="text-sm font-semibold tracking-wider">ルール・役一覧</h2>
+                <button id="btn-close-rules" class="text-neutral-400 hover:text-white text-xl leading-none">&times;</button>
+            </div>
+            <div class="space-y-3 text-xs text-neutral-300 leading-relaxed max-h-[60vh] overflow-y-auto pr-1">
+                <p class="text-neutral-400">
+                    手札2枚と場のカード（コミュニティカード）5枚の計7枚から、最強の5枚の役を作って4人で勝敗を競います。
+                </p>
+                <div class="space-y-1.5 pt-2 border-t border-neutral-900">
+                    <div class="flex justify-between"><span class="text-white font-medium">ロイヤルフラッシュ</span><span class="text-neutral-500">10-J-Q-K-A (同スート)</span></div>
+                    <div class="flex justify-between"><span class="text-white font-medium">ストレートフラッシュ</span><span class="text-neutral-500">5枚連続 (同スート)</span></div>
+                    <div class="flex justify-between"><span class="text-white font-medium">フォーカード</span><span class="text-neutral-500">同じ数字が4枚</span></div>
+                    <div class="flex justify-between"><span class="text-white font-medium">フルハウス</span><span class="text-neutral-500">3カード + ワンペア</span></div>
+                    <div class="flex justify-between"><span class="text-white font-medium">フラッシュ</span><span class="text-neutral-500">同じスートが5枚</span></div>
+                    <div class="flex justify-between"><span class="text-white font-medium">ストレート</span><span class="text-neutral-500">5枚連続の数字</span></div>
+                    <div class="flex justify-between"><span class="text-white font-medium">スリーカード</span><span class="text-neutral-500">同じ数字が3枚</span></div>
+                    <div class="flex justify-between"><span class="text-white font-medium">ツーペア</span><span class="text-neutral-500">ペアが2組</span></div>
+                    <div class="flex justify-between"><span class="text-white font-medium">ワンペア</span><span class="text-neutral-500">同じ数字が2枚</span></div>
+                    <div class="flex justify-between"><span class="text-white font-medium">ハイカード</span><span class="text-neutral-500">役なし（一番強いカード）</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * モノクローム・ポーカー（4人対戦・カラーカード・日本語UI）
+         */
+
+        const SUITS = [
+            { id: 'S', symbol: '♠', isRed: false },
+            { id: 'H', symbol: '♥', isRed: true },
+            { id: 'D', symbol: '♦', isRed: true },
+            { id: 'C', symbol: '♣', isRed: false }
+        ];
+        const RANKS = [
+            { val: 2, label: '2' }, { val: 3, label: '3' }, { val: 4, label: '4' },
+            { val: 5, label: '5' }, { val: 6, label: '6' }, { val: 7, label: '7' },
+            { val: 8, label: '8' }, { val: 9, label: '9' }, { val: 10, label: '10' },
+            { val: 11, label: 'J' }, { val: 12, label: 'Q' }, { val: 13, label: 'K' },
+            { val: 14, label: 'A' }
+        ];
+
+        const HAND_NAMES = [
+            'ハイカード', 'ワンペア', 'ツーペア', 'スリーカード',
+            'ストレート', 'フラッシュ', 'フルハウス', 'フォーカード',
+            'ストレートフラッシュ', 'ロイヤルフラッシュ'
+        ];
+
+        const STAGE_NAMES = {
+            preflop: 'プリフロップ',
+            flop: 'フロップ',
+            turn: 'ターン',
+            river: 'リバー',
+            showdown: 'ショーダウン'
+        };
+
+        const SMALL_BLIND = 10;
+        const BIG_BLIND = 20;
+        const STARTING_CHIPS = 1000;
+
+        // 4人のプレイヤーデータ (0: あなた, 1: CPU 1, 2: CPU 2, 3: CPU 3)
+        const state = {
+            players: [
+                { id: 0, name: 'あなた', isHuman: true, chips: STARTING_CHIPS, bet: 0, cards: [], folded: false, allIn: false, acted: false, lastAction: '' },
+                { id: 1, name: 'CPU 1', isHuman: false, chips: STARTING_CHIPS, bet: 0, cards: [], folded: false, allIn: false, acted: false, lastAction: '' },
+                { id: 2, name: 'CPU 2', isHuman: false, chips: STARTING_CHIPS, bet: 0, cards: [], folded: false, allIn: false, acted: false, lastAction: '' },
+                { id: 3, name: 'CPU 3', isHuman: false, chips: STARTING_CHIPS, bet: 0, cards: [], folded: false, allIn: false, acted: false, lastAction: '' }
+            ],
+            deck: [],
+            communityCards: [],
+            pot: 0,
+            currentBet: 0,
+            dealerIndex: 0,
+            turnIndex: 0,
+            stage: 'preflop',
+            handOver: false,
+            winningCards: [],
+            timerId: null
+        };
+
+        // DOM要素
+        const el = {
+            communityCards: document.getElementById('community-cards'),
+            potAmount: document.getElementById('pot-amount'),
+            statusText: document.getElementById('status-text'),
+            playerHandName: document.getElementById('player-hand-name'),
+            actionPanel: document.getElementById('action-panel'),
+            nextHandPanel: document.getElementById('next-hand-panel'),
+            btnFold: document.getElementById('btn-fold'),
+            btnCall: document.getElementById('btn-call'),
+            btnRaise: document.getElementById('btn-raise'),
+            btnNextHand: document.getElementById('btn-next-hand'),
+            raiseSlider: document.getElementById('raise-slider'),
+            raiseAmountDisplay: document.getElementById('raise-amount-display'),
+            raiseSliderContainer: document.getElementById('raise-slider-container'),
+            rulesModal: document.getElementById('rules-modal'),
+            btnRules: document.getElementById('btn-rules'),
+            btnCloseRules: document.getElementById('btn-close-rules'),
+            btnSound: document.getElementById('btn-sound')
+        };
+
+        /**
+         * 効果音システム（Tone.js）
+         */
+        let soundEnabled = true;
+        let audioInitialized = false;
+
+        async function initAudio() {
+            if (audioInitialized || typeof Tone === 'undefined') return;
+            try {
+                await Tone.start();
+                audioInitialized = true;
+            } catch (e) {
+                console.warn('Audio init skipped:', e);
+            }
+        }
+
+        function playSound(type) {
+            if (!soundEnabled || typeof Tone === 'undefined') return;
+            try {
+                if (Tone.context.state !== 'running') return;
+                const now = Tone.now();
+
+                if (type === 'card') {
+                    const synth = new Tone.NoiseSynth({
+                        noise: { type: 'white' },
+                        envelope: { attack: 0.005, decay: 0.05, sustain: 0 }
+                    }).toDestination();
+                    synth.volume.value = -16;
+                    synth.triggerAttackRelease('16n', now);
+                } else if (type === 'chip') {
+                    const synth = new Tone.Synth({
+                        oscillator: { type: 'triangle' },
+                        envelope: { attack: 0.002, decay: 0.08, sustain: 0, release: 0.05 }
+                    }).toDestination();
+                    synth.volume.value = -12;
+                    synth.triggerAttackRelease('C6', '32n', now);
+                    synth.triggerAttackRelease('E6', '32n', now + 0.04);
+                } else if (type === 'check') {
+                    const synth = new Tone.MembraneSynth({
+                        pitchDecay: 0.02,
+                        octaves: 2,
+                        envelope: { attack: 0.002, decay: 0.07, sustain: 0 }
+                    }).toDestination();
+                    synth.volume.value = -14;
+                    synth.triggerAttackRelease('G3', '32n', now);
+                } else if (type === 'fold') {
+                    const synth = new Tone.Synth({
+                        oscillator: { type: 'sine' },
+                        envelope: { attack: 0.01, decay: 0.15, sustain: 0 }
+                    }).toDestination();
+                    synth.volume.value = -16;
+                    synth.triggerAttackRelease('A3', '16n', now);
+                    synth.triggerAttackRelease('E3', '16n', now + 0.08);
+                } else if (type === 'win') {
+                    const synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                    synth.volume.value = -12;
+                    synth.triggerAttackRelease(['C5', 'E5', 'G5'], '8n', now);
+                    synth.triggerAttackRelease(['C5', 'E5', 'G5', 'C6'], '4n', now + 0.18);
+                }
+            } catch (e) {
+                console.warn('Sound play error:', e);
+            }
+        }
+
+        // 紙吹雪エフェクト
+        function triggerConfetti() {
+            const colors = ['#facc15', '#eab308', '#fef08a', '#ffffff', '#c5a059'];
+            for (let i = 0; i < 48; i++) {
+                const piece = document.createElement('div');
+                piece.className = 'confetti-piece';
+                piece.style.left = Math.random() * 100 + 'vw';
+                piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                piece.style.animationDuration = (1.8 + Math.random() * 1.8) + 's';
+                piece.style.animationDelay = (Math.random() * 0.4) + 's';
+                piece.style.transform = `rotate(${Math.random() * 360}deg)`;
+                document.body.appendChild(piece);
+                setTimeout(() => piece.remove(), 4200);
+            }
+        }
+
+        function createDeck() {
+            const deck = [];
+            for (const suit of SUITS) {
+                for (const rank of RANKS) {
+                    deck.push({ suit, rank });
+                }
+            }
+            for (let i = deck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [deck[i], deck[j]] = [deck[j], deck[i]];
+            }
+            return deck;
+        }
+
+        function createCardElement(card, faceDown = false, isHighlight = false, isCommunity = false) {
+            const div = document.createElement('div');
+            div.className = 'playing-card animate-deal flex flex-col justify-between p-1 sm:p-1.5';
+            if (isCommunity) div.classList.add('community-card');
+            
+            if (faceDown) {
+                div.classList.add('face-down');
+                return div;
+            }
+
+            div.classList.add('face-up', card.suit.isRed ? 'suit-red' : 'suit-black');
+            if (isHighlight) {
+                div.classList.add('card-highlight');
+            }
+
+            div.innerHTML = `
+                <div class="royal-inner-frame"></div>
+                <div class="flex flex-col items-center leading-none self-start z-10 font-royal">
+                    <span class="text-[11px] sm:text-sm font-bold tracking-tight">${card.rank.label}</span>
+                    <span class="text-[9px] sm:text-xs">${card.suit.symbol}</span>
+                </div>
+                <div class="text-lg sm:text-2xl self-center leading-none z-10 drop-shadow-sm">
+                    ${card.suit.symbol}
+                </div>
+                <div class="flex flex-col items-center leading-none self-end rotate-180 z-10 font-royal">
+                    <span class="text-[11px] sm:text-sm font-bold tracking-tight">${card.rank.label}</span>
+                    <span class="text-[9px] sm:text-xs">${card.suit.symbol}</span>
+                </div>
+            `;
+            return div;
+        }
+
+        function createEmptySlot() {
+            const div = document.createElement('div');
+            div.className = 'w-[52px] h-[74px] sm:w-[70px] sm:h-[100px] shrink-0 rounded-[5px] sm:rounded-[7px] border border-dashed border-neutral-800 bg-neutral-950/30';
+            return div;
+        }
+
+        function renderUI(revealAll = false) {
+            el.potAmount.textContent = state.pot.toLocaleString();
+
+            state.players.forEach((p, idx) => {
+                const seatEl = document.getElementById(`seat-${idx}`);
+                const cardsEl = document.getElementById(`cards-${idx}`);
+                const chipsEl = document.getElementById(`chips-${idx}`);
+                const betBoxEl = document.getElementById(`bet-box-${idx}`);
+                const betEl = document.getElementById(`bet-${idx}`);
+                const badgeEl = document.getElementById(`badge-${idx}`);
+                const actionEl = document.getElementById(`action-${idx}`);
+
+                chipsEl.textContent = p.chips.toLocaleString();
+                betEl.textContent = p.bet.toLocaleString();
+                betBoxEl.classList.toggle('hidden', p.bet === 0);
+                badgeEl.classList.toggle('hidden', state.dealerIndex !== idx);
+
+                if (p.lastAction) {
+                    actionEl.textContent = p.lastAction;
+                    actionEl.classList.remove('hidden');
+                } else {
+                    actionEl.classList.add('hidden');
+                }
+
+                seatEl.classList.toggle('folded-seat', p.folded);
+                seatEl.classList.toggle('active-turn-ring', !state.handOver && state.turnIndex === idx && !p.folded);
+
+                cardsEl.innerHTML = '';
+                const showFace = p.isHuman || (revealAll && !p.folded);
+                p.cards.forEach(card => {
+                    const highlight = revealAll && !p.folded && state.winningCards.includes(card);
+                    cardsEl.appendChild(createCardElement(card, !showFace, highlight, false));
+                });
+            });
+
+            // コミュニティカード
+            el.communityCards.innerHTML = '';
+            for (let i = 0; i < 5; i++) {
+                if (i < state.communityCards.length) {
+                    const card = state.communityCards[i];
+                    const highlight = revealAll && state.winningCards.includes(card);
+                    el.communityCards.appendChild(createCardElement(card, false, highlight, true));
+                } else {
+                    el.communityCards.appendChild(createEmptySlot());
+                }
+            }
+
+            // あなたの役表示
+            const human = state.players[0];
+            if (human.cards.length === 2 && !human.folded) {
+                const evalRes = evaluateBestHand([...human.cards, ...state.communityCards]);
+                el.playerHandName.textContent = evalRes.name;
+                el.playerHandName.classList.remove('hidden');
+            } else {
+                el.playerHandName.classList.add('hidden');
+            }
+
+            updateActionButtons();
+        }
+
+        function updateActionButtons() {
+            const human = state.players[0];
+            const isHumanTurn = state.turnIndex === 0 && !state.handOver && !human.folded && !human.allIn;
+
+            el.actionPanel.classList.toggle('hidden', state.handOver);
+            el.nextHandPanel.classList.toggle('hidden', !state.handOver);
+
+            if (state.handOver) return;
+
+            const toCall = Math.max(0, state.currentBet - human.bet);
+            el.btnFold.disabled = !isHumanTurn;
+            el.btnCall.disabled = !isHumanTurn;
+            el.btnRaise.disabled = !isHumanTurn;
+
+            if (toCall === 0) {
+                el.btnCall.textContent = 'チェック';
+            } else {
+                const callAmount = Math.min(toCall, human.chips);
+                el.btnCall.textContent = callAmount === human.chips ? `オールイン (${callAmount})` : `コール (${callAmount})`;
+            }
+
+            const minRaise = Math.min(state.currentBet + BIG_BLIND, human.chips + human.bet);
+            const maxRaise = human.chips + human.bet;
+
+            if (human.chips <= toCall || maxRaise <= state.currentBet) {
+                el.btnRaise.disabled = true;
+                el.raiseSliderContainer.classList.add('opacity-30', 'pointer-events-none');
+            } else {
+                el.raiseSliderContainer.classList.remove('opacity-30', 'pointer-events-none');
+                el.raiseSlider.min = minRaise;
+                el.raiseSlider.max = maxRaise;
+                if (parseInt(el.raiseSlider.value) < minRaise) el.raiseSlider.value = minRaise;
+                if (parseInt(el.raiseSlider.value) > maxRaise) el.raiseSlider.value = maxRaise;
+                el.raiseAmountDisplay.textContent = el.raiseSlider.value;
+            }
+        }
+
+        function setStatus(msg) {
+            el.statusText.textContent = msg;
+        }
+
+        function clearTimer() {
+            if (state.timerId) {
+                clearTimeout(state.timerId);
+                state.timerId = null;
+            }
+        }
+
+        // 新しいハンドを開始
+        function startHand() {
+            clearTimer();
+
+            // 持点が0のプレイヤーは補充（リバイ）
+            state.players.forEach(p => {
+                if (p.chips <= 0) p.chips = STARTING_CHIPS;
+                p.bet = 0;
+                p.cards = [];
+                p.folded = false;
+                p.allIn = false;
+                p.acted = false;
+                p.lastAction = '';
+            });
+
+            state.deck = createDeck();
+            state.communityCards = [];
+            state.pot = 0;
+            state.currentBet = BIG_BLIND;
+            state.stage = 'preflop';
+            state.handOver = false;
+            state.winningCards = [];
+            state.dealerIndex = (state.dealerIndex + 1) % 4;
+
+            // 各プレイヤーに2枚配布
+            for (let i = 0; i < 2; i++) {
+                for (let j = 0; j < 4; j++) {
+                    state.players[j].cards.push(state.deck.pop());
+                }
+            }
+
+            // ブラインド徴収 (SB = 親の次, BB = その次)
+            const sbIndex = (state.dealerIndex + 1) % 4;
+            const bbIndex = (state.dealerIndex + 2) % 4;
+            postBlind(sbIndex, SMALL_BLIND);
+            postBlind(bbIndex, BIG_BLIND);
+
+            // プリフロップはBBの次(UTG)から開始
+            state.turnIndex = (bbIndex + 1) % 4;
+
+            setStatus(`${STAGE_NAMES.preflop} — ${state.players[state.turnIndex].name} の番`);
+            renderUI(false);
+
+            if (!state.players[state.turnIndex].isHuman) {
+                state.timerId = setTimeout(cpuTurn, 850);
+            }
+        }
+
+        function postBlind(idx, amount) {
+            const p = state.players[idx];
+            const actual = Math.min(amount, p.chips);
+            p.chips -= actual;
+            p.bet += actual;
+            state.pot += actual;
+            if (p.chips === 0) p.allIn = true;
+            p.lastAction = amount === SMALL_BLIND ? 'SB' : 'BB';
+        }
+
+        function applyBet(idx, targetTotal) {
+            const p = state.players[idx];
+            const diff = Math.min(Math.max(0, targetTotal - p.bet), p.chips);
+            p.chips -= diff;
+            p.bet += diff;
+            state.pot += diff;
+            if (p.chips === 0) p.allIn = true;
+            if (p.bet > state.currentBet) {
+                state.currentBet = p.bet;
+            }
+            if (diff > 0) {
+                playSound('chip');
+                el.potAmount.classList.remove('animate-pot-pop');
+                void el.potAmount.offsetWidth;
+                el.potAmount.classList.add('animate-pot-pop');
+            }
+        }
+
+        function getActivePlayers() {
+            return state.players.filter(p => !p.folded);
+        }
+
+        function getActionablePlayers() {
+            return state.players.filter(p => !p.folded && !p.allIn);
+        }
+
+        function isBettingRoundComplete() {
+            const active = getActivePlayers();
+            if (active.length <= 1) return true;
+            return active.every(p => p.allIn || (p.acted && p.bet === state.currentBet));
+        }
+
+        function advanceTurn() {
+            const active = getActivePlayers();
+            if (active.length === 1) {
+                endHand([active[0]], `${active[0].name} の勝利（全員降りました）`, false);
+                return;
+            }
+
+            if (isBettingRoundComplete()) {
+                state.timerId = setTimeout(nextStage, 700);
+                return;
+            }
+
+            let next = (state.turnIndex + 1) % 4;
+            let safety = 0;
+            while ((state.players[next].folded || state.players[next].allIn) && safety < 5) {
+                next = (next + 1) % 4;
+                safety++;
+            }
+
+            state.turnIndex = next;
+            setStatus(`${STAGE_NAMES[state.stage]} — ${state.players[next].name} の番`);
+            renderUI(false);
+
+            if (!state.players[next].isHuman) {
+                state.timerId = setTimeout(cpuTurn, 850);
+            }
+        }
+
+        function nextStage() {
+            state.players.forEach(p => {
+                p.bet = 0;
+                p.acted = false;
+                if (!p.folded && !p.allIn) p.lastAction = '';
+            });
+            state.currentBet = 0;
+
+            if (state.stage === 'preflop') {
+                state.stage = 'flop';
+                state.communityCards.push(state.deck.pop(), state.deck.pop(), state.deck.pop());
+                playSound('card');
+            } else if (state.stage === 'flop') {
+                state.stage = 'turn';
+                state.communityCards.push(state.deck.pop());
+                playSound('card');
+            } else if (state.stage === 'turn') {
+                state.stage = 'river';
+                state.communityCards.push(state.deck.pop());
+                playSound('card');
+            } else if (state.stage === 'river') {
+                showdown();
+                return;
+            }
+
+            // 行動可能なプレイヤーが1人以下なら自動で次へ
+            if (getActionablePlayers().length <= 1) {
+                setStatus(`${STAGE_NAMES[state.stage]}`);
+                renderUI(false);
+                state.timerId = setTimeout(nextStage, 900);
+                return;
+            }
+
+            // フロップ以降は親の次（SB側）から行動開始
+            let startIdx = (state.dealerIndex + 1) % 4;
+            while (state.players[startIdx].folded || state.players[startIdx].allIn) {
+                startIdx = (startIdx + 1) % 4;
+            }
+            state.turnIndex = startIdx;
+
+            setStatus(`${STAGE_NAMES[state.stage]} — ${state.players[startIdx].name} の番`);
+            renderUI(false);
+
+            if (!state.players[startIdx].isHuman) {
+                state.timerId = setTimeout(cpuTurn, 850);
+            }
+        }
+
+        function handlePlayerAction(action) {
+            if (state.turnIndex !== 0 || state.handOver) return;
+            const p = state.players[0];
+            p.acted = true;
+
+            if (action === 'fold') {
+                p.folded = true;
+                p.lastAction = 'フォールド';
+                playSound('fold');
+                renderUI(false);
+                advanceTurn();
+                return;
+            }
+
+            if (action === 'call') {
+                const toCall = state.currentBet - p.bet;
+                applyBet(0, state.currentBet);
+                p.lastAction = toCall === 0 ? 'チェック' : (p.allIn ? 'オールイン' : 'コール');
+                if (toCall === 0) playSound('check');
+                renderUI(false);
+                advanceTurn();
+                return;
+            }
+
+            if (action === 'call') {
+                const toCall = state.currentBet - p.bet;
+                applyBet(0, state.currentBet);
+                p.lastAction = toCall === 0 ? 'チェック' : (p.allIn ? 'オールイン' : 'コール');
+                renderUI(false);
+                advanceTurn();
+                return;
+            }
+
+            if (action === 'raise') {
+                const target = parseInt(el.raiseSlider.value);
+                applyBet(0, target);
+                p.lastAction = p.allIn ? 'オールイン' : `レイズ ${target}`;
+                // 他プレイヤーのactedをリセットして再コールを求める
+                state.players.forEach(other => {
+                    if (other.id !== 0 && !other.folded && !other.allIn) other.acted = false;
+                });
+                renderUI(false);
+                advanceTurn();
+            }
+        }
+
+        function cpuTurn() {
+            if (state.handOver) return;
+            const idx = state.turnIndex;
+            const p = state.players[idx];
+            if (p.isHuman || p.folded || p.allIn) {
+                advanceTurn();
+                return;
+            }
+
+            const toCall = state.currentBet - p.bet;
+            const evalRes = evaluateBestHand([...p.cards, ...state.communityCards]);
+            const strength = evalRes.score;
+            const rand = Math.random();
+            let decision = 'call';
+
+            if (toCall > 0) {
+                if (strength >= 2) {
+                    decision = rand < 0.35 ? 'raise' : 'call';
+                } else if (strength === 1) {
+                    decision = rand < 0.15 ? 'raise' : (rand < 0.85 ? 'call' : 'fold');
+                } else {
+                    if (toCall > 80 && rand < 0.65) decision = 'fold';
+                    else if (toCall > 40 && rand < 0.45) decision = 'fold';
+                    else if (rand < 0.2) decision = 'fold';
+                    else decision = 'call';
+                }
+            } else {
+                if (strength >= 2 && rand < 0.45) decision = 'raise';
+                else if (strength === 1 && rand < 0.2) decision = 'raise';
+                else decision = 'call';
+            }
+
+            p.acted = true;
+
+            if (decision === 'fold') {
+                p.folded = true;
+                p.lastAction = 'フォールド';
+                playSound('fold');
+            } else if (decision === 'raise' && p.chips > toCall) {
+                const target = Math.min(state.currentBet + BIG_BLIND * (1 + Math.floor(Math.random() * 2)), p.chips + p.bet);
+                applyBet(idx, target);
+                p.lastAction = p.allIn ? 'オールイン' : `レイズ ${target}`;
+                state.players.forEach(other => {
+                    if (other.id !== idx && !other.folded && !other.allIn) other.acted = false;
+                });
+            } else {
+                applyBet(idx, state.currentBet);
+                p.lastAction = toCall === 0 ? 'チェック' : (p.allIn ? 'オールイン' : 'コール');
+                if (toCall === 0) playSound('check');
+            }
+
+            renderUI(false);
+            advanceTurn();
+        }
+
+        function showdown() {
+            state.stage = 'showdown';
+            const active = getActivePlayers();
+
+            const evaluations = active.map(p => ({
+                player: p,
+                eval: evaluateBestHand([...p.cards, ...state.communityCards])
+            }));
+
+            let bestEval = evaluations[0].eval;
+            for (let i = 1; i < evaluations.length; i++) {
+                if (compareEvaluations(evaluations[i].eval, bestEval) > 0) {
+                    bestEval = evaluations[i].eval;
+                }
+            }
+
+            const winners = evaluations.filter(item => compareEvaluations(item.eval, bestEval) === 0);
+            const winnerPlayers = winners.map(w => w.player);
+            state.winningCards = winners[0].eval.bestCards;
+
+            const names = winnerPlayers.map(w => w.name).join('・');
+            const msg = winnerPlayers.length > 1
+                ? `引き分け（${names}）— ${bestEval.name}`
+                : `${names} の勝利！ — ${bestEval.name}`;
+
+            endHand(winnerPlayers, msg, true);
+        }
+
+        function endHand(winners, message, revealAll) {
+            state.handOver = true;
+            const share = Math.floor(state.pot / winners.length);
+            const remainder = state.pot % winners.length;
+
+            winners.forEach((w, i) => {
+                w.chips += share + (i === 0 ? remainder : 0);
+            });
+            state.pot = 0;
+
+            setStatus(message);
+            renderUI(revealAll);
+            playSound('win');
+            triggerConfetti();
+        }
+
+        /**
+         * 役判定ロジック
+         */
+        function evaluateBestHand(cards) {
+            if (cards.length < 5) {
+                const sorted = [...cards].sort((a, b) => b.rank.val - a.rank.val);
+                const isPair = cards.length === 2 && cards[0].rank.val === cards[1].rank.val;
+                return {
+                    score: isPair ? 1 : 0,
+                    name: isPair ? 'ワンペア' : 'ハイカード',
+                    values: sorted.map(c => c.rank.val),
+                    bestCards: sorted
+                };
+            }
+
+            const combos = getCombinations(cards, 5);
+            let best = null;
+            for (const combo of combos) {
+                const ev = evaluate5Cards(combo);
+                if (!best || compareEvaluations(ev, best) > 0) {
+                    best = ev;
+                }
+            }
+            return best;
+        }
+
+        function getCombinations(arr, k) {
+            const res = [];
+            function helper(start, current) {
+                if (current.length === k) {
+                    res.push([...current]);
+                    return;
+                }
+                for (let i = start; i < arr.length; i++) {
+                    current.push(arr[i]);
+                    helper(i + 1, current);
+                    current.pop();
+                }
+            }
+            helper(0, []);
+            return res;
+        }
+
+        function evaluate5Cards(cards) {
+            const sorted = [...cards].sort((a, b) => b.rank.val - a.rank.val);
+            const vals = sorted.map(c => c.rank.val);
+            const suits = sorted.map(c => c.suit.id);
+
+            const isFlush = suits.every(s => s === suits[0]);
+
+            let isStraight = false;
+            let straightHigh = 0;
+            const uniqueVals = [...new Set(vals)];
+            if (uniqueVals.length === 5) {
+                if (vals[0] - vals[4] === 4) {
+                    isStraight = true;
+                    straightHigh = vals[0];
+                } else if (vals[0] === 14 && vals[1] === 5 && vals[4] === 2) {
+                    isStraight = true;
+                    straightHigh = 5;
+                }
+            }
+
+            const counts = {};
+            for (const v of vals) counts[v] = (counts[v] || 0) + 1;
+            const groups = Object.entries(counts)
+                .map(([val, count]) => ({ val: parseInt(val), count }))
+                .sort((a, b) => b.count - a.count || b.val - a.val);
+
+            let score = 0;
+            let tiebreak = vals;
+
+            if (isStraight && isFlush) {
+                score = straightHigh === 14 ? 9 : 8;
+                tiebreak = [straightHigh];
+            } else if (groups[0].count === 4) {
+                score = 7;
+                tiebreak = [groups[0].val, groups[1].val];
+            } else if (groups[0].count === 3 && groups[1].count === 2) {
+                score = 6;
+                tiebreak = [groups[0].val, groups[1].val];
+            } else if (isFlush) {
+                score = 5;
+                tiebreak = vals;
+            } else if (isStraight) {
+                score = 4;
+                tiebreak = [straightHigh];
+            } else if (groups[0].count === 3) {
+                score = 3;
+                tiebreak = [groups[0].val, groups[1].val, groups[2].val];
+            } else if (groups[0].count === 2 && groups[1].count === 2) {
+                score = 2;
+                tiebreak = [groups[0].val, groups[1].val, groups[2].val];
+            } else if (groups[0].count === 2) {
+                score = 1;
+                tiebreak = [groups[0].val, groups[1].val, groups[2].val, groups[3].val];
+            } else {
+                score = 0;
+                tiebreak = vals;
+            }
+
+            return {
+                score,
+                name: HAND_NAMES[score],
+                values: tiebreak,
+                bestCards: sorted
+            };
+        }
+
+        function compareEvaluations(a, b) {
+            if (a.score !== b.score) return a.score - b.score;
+            for (let i = 0; i < Math.min(a.values.length, b.values.length); i++) {
+                if (a.values[i] !== b.values[i]) return a.values[i] - b.values[i];
+            }
+            return 0;
+        }
+
+        // イベントリスナー
+        el.btnFold.addEventListener('click', () => { initAudio(); handlePlayerAction('fold'); });
+        el.btnCall.addEventListener('click', () => { initAudio(); handlePlayerAction('call'); });
+        el.btnRaise.addEventListener('click', () => { initAudio(); handlePlayerAction('raise'); });
+        el.btnNextHand.addEventListener('click', () => { initAudio(); startHand(); playSound('card'); });
+
+        el.btnSound.addEventListener('click', () => {
+            initAudio();
+            soundEnabled = !soundEnabled;
+            el.btnSound.textContent = soundEnabled ? '🔊 音: ON' : '🔇 音: OFF';
+        });
+
+        el.raiseSlider.addEventListener('input', (e) => {
+            el.raiseAmountDisplay.textContent = e.target.value;
+        });
+
+        el.btnRules.addEventListener('click', () => el.rulesModal.classList.remove('hidden'));
+        el.btnCloseRules.addEventListener('click', () => el.rulesModal.classList.add('hidden'));
+        el.rulesModal.addEventListener('click', (e) => {
+            if (e.target === el.rulesModal) el.rulesModal.classList.add('hidden');
+        });
+
+        window.onload = () => {
+            startHand();
+        };
+    </script>
+</body>
+</html>
